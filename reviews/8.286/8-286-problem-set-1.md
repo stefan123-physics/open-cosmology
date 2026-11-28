@@ -87,3 +87,7 @@ COUNTS: errors=0 warnings=0 info=4
 ## Change (2026-11-28, by Account A, from reader feedback)
 
 Problem 1: the sentence "only the listener's speed is below the line" (unclear, since both speeds are smaller than u) now says both speeds are in the numerator and only $v_o$ is also in the denominator, $u - v_o$; the hint of the listed mistake says "in the denominator" too. Symbols: $v_s$ is now named "source speed" on this page (a meaning can carry its own name, `lib/symbols.ts`), not the general "sound or dispersion speed". No number changed.
+
+## Change (2026-11-28, by Account A, from reader feedback)
+
+Problem 2(d), step "Equal trips": a generated `<VectorDiagram>` after the first paragraph (the source path with v, crests 1 and 2 sent at mirror-image points, the dashed distance b, with a caption that is also its text alternative), and one sentence: the two travel times are equal and drop out, so the crests arrive $\Delta t$ apart. The reader's proposed second sentence (the source clock ticks $\Delta t/\gamma$, so $1 + z = \gamma$) agrees with the page but repeats the next two steps, so it was left out. Result and numbers unchanged; part (e) unchanged.
