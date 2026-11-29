@@ -17,10 +17,25 @@ export function speakableText(el: Element): string {
   });
   clone.querySelectorAll(SKIP).forEach((n) => n.remove());
   return (clone.textContent ?? "")
+    .replace(SUPERSCRIPTS, superscriptWords) // typed powers in text: m/s², 10⁻¹⁸, 10ⁿ
     .replace(/(\d)\s*[–—]\s*(?=\d)/g, "$1 to ") // ranges in text: 3–5 Mpc is "3 to 5 Mpc"
     .replace(/(^|[\s(])−\s*(?=\d)/g, "$1minus ") // a typeset minus sign before a number
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Superscript characters typed in text (not KaTeX, which is read from its TeX): engines drop them or run them into
+ * the base, so "10ⁿ" was heard as "10n". A run of them is one exponent: ² "squared", ³ "cubed", else "to the power …".
+ */
+const SUPERSCRIPT_CHARS: Record<string, string> = {
+  "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9",
+  "⁺": " plus ", "⁻": " minus ", "⁼": " equals ", "⁽": " ( ", "⁾": " ) ", "ⁿ": "n", "ⁱ": "i",
+};
+const SUPERSCRIPTS = new RegExp(`[${Object.keys(SUPERSCRIPT_CHARS).join("")}]+`, "g");
+function superscriptWords(run: string): string {
+  const power = [...run].map((c) => SUPERSCRIPT_CHARS[c]).join("").replace(/\s+/g, " ").trim();
+  return power === "2" ? " squared " : power === "3" ? " cubed " : ` to the power ${power} `;
 }
 
 /**

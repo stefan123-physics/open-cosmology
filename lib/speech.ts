@@ -590,8 +590,13 @@ export function texToSpeech(tex: string, options: SpeechOptions | ((command: str
   const opts: SpeechOptions = typeof options === "function" ? { unknown: options } : options;
   const unknown = opts.unknown;
   const names: string[] = [];
+  // For the engine, the letter a is said "ay" at the end (see below); the English word "a" in \text{} ("n a whole
+  // number") is kept apart until then, so it stays the article.
+  const source = opts.engine
+    ? braKets(tex).replace(/\\text\s*\{[^{}]*\}/g, (t) => t.replace(/(^|[^A-Za-z])a(?![A-Za-z])/g, `$1${TEXT_A}`))
+    : braKets(tex);
   // Ranges: 0.5–5 is "0.5 to 5"
-  const named = nameSymbols(braKets(tex).replace(/(\d)\s*(?:\\text\{\s*–\s*\}|–|--)\s*(?=\d)/g, "$1 \\text{to} "), names, new Set(opts.capitals ?? []));
+  const named = nameSymbols(source.replace(/(\d)\s*(?:\\text\{\s*–\s*\}|–|--)\s*(?=\d)/g, "$1 \\text{to} "), names, new Set(opts.capitals ?? []));
   // Hyphens in text (\text{e-fold}) are words, not minus signs: keep them apart until the end.
   let s = groupTex(named.replace(/\\text\{[^{}]*\}/g, (t) => t.replace(/-/g, "‐")))
     // Case-by-case formulas: "a & condition \\ b & condition" → "a when condition; or b when condition"
@@ -737,11 +742,18 @@ export function texToSpeech(tex: string, options: SpeechOptions | ((command: str
     .trim();
   // For the engine: a letter after a number that engines would read as a unit is spelled as it sounds.
   if (opts.engine)
-    s = s.replace(/(^|\s)(\d+(?:\.\d+)?) ([A-Za-z])(?=[\s,;.]|$)/g, (m, sp: string, num: string, letter: string) =>
-      LETTER_SOUNDS[letter] ? `${sp}${num} ${LETTER_SOUNDS[letter]}` : m
-    );
+    s = s
+      .replace(/(^|\s)(\d+(?:\.\d+)?) ([A-Za-z])(?=[\s,;.]|$)/g, (m, sp: string, num: string, letter: string) =>
+        LETTER_SOUNDS[letter] ? `${sp}${num} ${LETTER_SOUNDS[letter]}` : m
+      )
+      // The letter a (or A) on its own is a symbol here, but engines read it as the article "a" ("a book"): say the
+      // letter. Words that merely contain it (scale factor, a dot → "ay dot") are untouched apart from the letter.
+      .replace(/(^|[^A-Za-z‐'])[aA](?![A-Za-z‐'])/g, "$1ay")
+      .replaceAll(TEXT_A, "a");
   return s;
 }
+/** Stand-in for the English word "a" inside \text{} while the engine text is made (texToSpeech). */
+const TEXT_A = "";
 
 /** content:check: does the engine text still read a symbol as a unit ("1 m" after "m sub 1")? */
 export function symbolReadAsUnit(tex: string, capitals: Iterable<string> = []): string | null {
