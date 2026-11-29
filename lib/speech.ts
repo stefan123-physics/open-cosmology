@@ -914,6 +914,16 @@ export function texToSpeech(tex: string, options: SpeechOptions | ((command: str
   return s;
 }
 
+/**
+ * Formula words for the engine: part of an "In words" line ("H equals a dot over a") with its lone letters spelled
+ * as texToSpeech({ engine: true }) spells them ("aitch equals eigh dot over eigh"). For a selection inside that line.
+ */
+export function spellLetters(words: string): string {
+  return words.replace(/(^|[^A-Za-z'-])([A-Za-z])(?![A-Za-z'-])/g, (m, before: string, letter: string) =>
+    Object.hasOwn(SPELLED, letter) ? before + SPELLED[letter] : m
+  );
+}
+
 /** content:check: does the engine text still read a symbol as a unit ("1 m" after "m sub 1")? */
 export function symbolReadAsUnit(tex: string, capitals: Iterable<string> = [], spoken?: Record<string, string>): string | null {
   // A letter from \text{} (a unit the converter cannot write out, such as W/(m K)) is meant as a unit: only symbol

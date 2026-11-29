@@ -64,7 +64,7 @@ export function SymbolCard({ s, year, pageBySlug }: { s: GlossaryEntry; year: nu
           {s.name} <code className="sym-tex">{[...(s.tex ?? []), ...(s.forms ?? [])].join(", ")}</code>
         </h3>
         <p className="sym-say">
-          Say it: <q>{s.spoken}</q>
+          Say it: <q data-maths-words="">{s.spoken}</q>
           {s.sounds && <> (sounds like “{s.sounds}”)</>}
         </p>
         <ul className="sym-meanings">

@@ -1,4 +1,4 @@
-import { pageCapitals, texToSpeech } from "./speech";
+import { pageCapitals, spellLetters, texToSpeech } from "./speech";
 
 /** One piece of speech, tied to the element on screen it comes from (for highlighting). */
 export type Chunk = { el: HTMLElement; text: string };
@@ -17,6 +17,11 @@ export function speakableText(el: Element): string {
     k.replaceWith(document.createTextNode(" " + texToSpeech(tex, { capitals, engine: true, spoken }) + " "));
   });
   clone.querySelectorAll(SKIP).forEach((n) => n.remove());
+  // Maths already in words ("In words" lines, "Say it" names): their lone letters are symbols, spelled as the engine
+  // text spells them ("a dot" is "eigh dot", not the article).
+  const mathsWords = [...clone.querySelectorAll<HTMLElement>("[data-maths-words]")];
+  if (clone.matches("[data-maths-words]")) mathsWords.push(clone);
+  mathsWords.forEach((w) => (w.textContent = spellLetters(w.textContent ?? "")));
   // A formula's name ends before the formula, with a pause (a selection can hold both).
   clone.querySelectorAll(".formula-label").forEach((l) => l.append(". "));
   return (clone.textContent ?? "")
@@ -138,12 +143,22 @@ export function selectionChunks(): Chunk[] | null {
   // A mouse drag over a formula selects only its visible glyphs ("a×10n"), not the hidden TeX source that KaTeX
   // keeps beside them, so widen the range to every formula it starts or ends in: those are then read from TeX.
   const range = sel.getRangeAt(0).cloneRange();
-  // A selection in a formula's "In words" line (plain words, where "a" would be heard as the article) or its source
-  // line widens to the whole displayed formula, which is read from TeX; the panel itself is not read twice.
-  const formulaAt = (node: Node) => {
-    const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
-    return el?.closest(".formula-words, .formula-cite")?.closest("figure.formula") ?? el?.closest(".katex");
-  };
+  const elementOf = (node: Node) => (node.nodeType === 1 ? (node as Element) : node.parentElement);
+  // A selection inside maths written in words (a formula's "In words" line, a symbol's "Say it" name, the answer box's
+  // preview: every element marked data-maths-words) reads just what is selected and highlights just that element:
+  // all of it from its TeX when it has one (data-tex), else the selected words with their letters spelled ("a" is
+  // "eigh", not the article).
+  const words = elementOf(range.startContainer)?.closest<HTMLElement>("[data-maths-words]");
+  if (words && words.contains(range.endContainer)) {
+    const selected = sel.toString().replace(/\s+/g, " ").trim();
+    const whole = (words.textContent ?? "").replace(/\s+/g, " ").trim();
+    const tex = words.dataset.tex;
+    const text =
+      tex && selected === whole ? texToSpeech(tex, { capitals: documentCapitals(), engine: true, spoken: documentSpoken() }) : spellLetters(selected);
+    if (text.length < 2) return null;
+    return splitSentences(text).map((t) => ({ el: words, text: t }));
+  }
+  const formulaAt = (node: Node) => elementOf(node)?.closest(".katex");
   const first = formulaAt(range.startContainer);
   const last = formulaAt(range.endContainer);
   if (first) range.setStartBefore(first);

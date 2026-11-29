@@ -26,7 +26,8 @@ export function Formula({ tex, cite, at, label, labelHtml, children, resolved, c
       {/* The formula in words, from the same converter read-aloud uses (docs/SYMBOLS_PLAN.md, item 8). */}
       <details className="formula-words" data-noread>
         <summary>In words</summary>
-        <p>{texToSpeech(tex, { capitals, spoken })}</p>
+        {/* data-maths-words: read-aloud reads a selection here with its letters spelled, or from data-tex (lib/read-text.ts) */}
+        <p data-maths-words="" data-tex={tex}>{texToSpeech(tex, { capitals, spoken })}</p>
       </details>
       <div className="formula-cite" data-noread>
         Source:{" "}

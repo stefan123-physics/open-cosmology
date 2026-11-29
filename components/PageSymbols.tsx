@@ -35,7 +35,7 @@ export function PageSymbols({ symbols }: { symbols: PageSymbol[] }) {
               <dd>
                 {s.meaning} {s.unit && <span className="ps-unit">Unit: {s.unit}.</span>}{" "}
                 <span className="muted" data-noread>
-                  Say it: “{s.spoken}”{s.sounds && <> (sounds like “{s.sounds}”)</>}.
+                  Say it: “<span data-maths-words="">{s.spoken}</span>”{s.sounds && <> (sounds like “{s.sounds}”)</>}.
                 </span>
               </dd>
             </div>
