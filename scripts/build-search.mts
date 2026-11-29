@@ -24,7 +24,7 @@ import * as pagefind from "pagefind";
 import { loadSite, type Page } from "../lib/content";
 import { extractHeadings } from "../lib/headings";
 import { pageCapitals, texToSpeech } from "../lib/speech";
-import { symbolsOnPage } from "../lib/symbols";
+import { pageSpoken, symbolsOnPage } from "../lib/symbols";
 import { glossaryHref, loadGlossary } from "../lib/glossary";
 import { pageTex } from "../lib/tex-scan";
 
@@ -48,7 +48,8 @@ const attr = (n: Node, name: string) => {
 /** One lesson as HTML for the indexer. */
 function lessonHtml(page: Page, parse: (s: string) => Node): string {
   const capitals = pageCapitals(pageTex(page));
-  const say = (tex: string) => esc(texToSpeech(tex, { capitals }));
+  const spoken = pageSpoken(page);
+  const say = (tex: string) => esc(texToSpeech(tex, { capitals, spoken }));
   const ids = extractHeadings(page.body).map((h) => h.id);
   let h2 = 0;
 
@@ -95,7 +96,10 @@ function lessonHtml(page: Page, parse: (s: string) => Node): string {
       case "mdxJsxFlowElement": {
         if (n.name === "Solution" || n.name === "Hint" || n.name === "Answer") return "";
         // Components: their visible words (label, title, caption) and their children; formulas in words.
-        const parts = [attr(n, "label"), attr(n, "title"), attr(n, "caption")].filter(Boolean).map(esc);
+        // Inline maths in them ($a = F_\text{net}/m$) is indexed in its read-aloud words, as in the prose.
+        const parts = [attr(n, "label"), attr(n, "title"), attr(n, "caption")]
+          .filter(Boolean)
+          .map((t) => t.split(/(\$[^$]+\$)/g).map((p) => (/^\$[^$]+\$$/.test(p) ? say(p.slice(1, -1)) : esc(p))).join(""));
         const tex = n.name === "Formula" ? attr(n, "tex") : "";
         return (
           (parts.length ? `<p>${parts.join(". ")}</p>` : "") +

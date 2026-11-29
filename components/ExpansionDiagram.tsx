@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "./MathText";
 import { useMemo, useState } from "react";
 
 /**
@@ -7,7 +8,7 @@ import { useMemo, useState } from "react";
  * make it the observer: the arrows show every other galaxy's velocity relative to it, which is
  * always proportional to distance (Hubble's law) — from every galaxy, not just ours.
  */
-export function ExpansionDiagram({ caption }: { caption?: string }) {
+export function ExpansionDiagram({ caption, captionHtml }: { caption?: string; captionHtml?: string }) {
   const [a, setA] = useState(1);
   const [observer, setObserver] = useState(12);
   const [showArrows, setShowArrows] = useState(true);
@@ -79,7 +80,7 @@ export function ExpansionDiagram({ caption }: { caption?: string }) {
           <input type="checkbox" checked={showArrows} onChange={(e) => setShowArrows(e.target.checked)} /> velocity arrows
         </label>
       </div>
-      {caption && <figcaption>{caption}</figcaption>}
+      {caption && <figcaption><MathText text={caption} html={captionHtml} /></figcaption>}
     </figure>
   );
 }

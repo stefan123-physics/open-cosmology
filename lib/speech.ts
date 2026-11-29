@@ -69,6 +69,10 @@ export type SpeechOptions = {
    * abbreviation is spelled as it sounds ("m sub 1 em sub 2"), or engines read "1 m" as "1 metre".
    */
   engine?: boolean;
+  /** Spoken names that differ on this page, by form ("v_i" -> "v initial"): lib/symbols.ts pageSpoken. */
+  spoken?: Record<string, string>;
+  /** content:check only: keep the marks on letters from \text{} words and units, so they are not taken for symbols. */
+  keepMarks?: boolean;
 };
 
 /** Unit abbreviations, written out in words when they are units (inside \text{…}). */
@@ -124,11 +128,20 @@ function unitText(text: string, before: string, product = false): string | null 
     })
     .join(" ");
 }
-/** Letters that engines read as units after a number, and how to say them as letters instead. */
+/**
+ * Letters that engines read as units after a number ("2 g" is "2 grams", "3 H" "3 hours"), and how to say them as
+ * letters instead. In the engine text a lone letter of these is always spelled, not only after a number, so one
+ * symbol sounds the same everywhere ("H equals … 2 over 3 aitch" was H at the start and "aitch" later). On Windows'
+ * voices each spelling gives the same phonemes as the bare letter mid-sentence; "eff" was read "E F F", so F is "ef".
+ */
 const LETTER_SOUNDS: Record<string, string> = {
-  m: "em", s: "ess", g: "gee", K: "kay", N: "en", J: "jay", W: "double-u", A: "ay", V: "vee", C: "see", T: "tee",
-  H: "aitch", F: "eff", L: "el", l: "el", h: "aitch", d: "dee",
+  m: "em", s: "ess", g: "gee", K: "kay", N: "en", J: "jay", W: "double-u", A: "eigh", V: "vee", C: "see", T: "tee",
+  H: "aitch", F: "ef", L: "el", l: "el", h: "aitch", d: "dee",
 };
+/** Every lone letter spelled in the engine text: the unit letters above, and a, which engines read as the article. */
+const SPELLED: Record<string, string> = { ...LETTER_SOUNDS, a: "eigh" };
+/** Marks a letter inside \text{} (a word: "n a whole number") so the engine text leaves it alone (texToSpeech). */
+const KEEP = "\uE000";
 /** A number followed by something an engine would read as a unit (content:check: symbolReadAsUnit). */
 export const UNIT_AFTER_NUMBER = new RegExp(
   String.raw`(?:^|\s)\d+(?:\.\d+)?\s+(?:${[...new Set([...Object.keys(UNIT_WORDS).filter((u) => !TEXT_ONLY_UNITS.has(u)), ...Object.keys(LETTER_SOUNDS)])]
@@ -173,7 +186,9 @@ export function spokenOnPage(spoken: string, key: string, capitals: Iterable<str
  * of a letter, letters spaced apart (kc is k times c, not a word), and units inside \text{} written out.
  * Each name becomes a mark (\sayNN) that is spoken as is at the end.
  */
-function nameSymbols(tex: string, names: string[], capitals: Set<string>): string {
+function nameSymbols(tex: string, names: string[], capitals: Set<string>, onPage: Record<string, string> = {}): string {
+  // A meaning's own spoken name on this page ("v initial") before the registry's general one ("v sub i").
+  const spokenFor = (key: string): string | undefined => (Object.hasOwn(onPage, key) ? onPage[key] : FORM_SPOKEN[key]);
   const mark = (words: string) => {
     // Hyphens in names (light-years) are not minus signs.
     names.push(words.replace(/-/g, "‐"));
@@ -243,14 +258,15 @@ function nameSymbols(tex: string, names: string[], capitals: Set<string>): strin
       while (tex[k] === " ") k++;
       if (tex[k] === "_") {
         const [sub, after] = readSub(k + 1);
-        if (FORM_SPOKEN[`${key}_${normSub(sub)}`]) {
+        if (spokenFor(`${key}_${normSub(sub)}`)) {
           key = `${key}_${normSub(sub)}`;
           j = after;
         }
       }
-      if (FORM_SPOKEN[key]) {
+      const accented = spokenFor(key);
+      if (accented) {
         const base = inner.replace(/^\\(?:hat|vec|tilde|bar)\s*/, "");
-        out += mark(withCapital(base, FORM_SPOKEN[key]));
+        out += mark(withCapital(base, accented));
         i = j;
         continue;
       }
@@ -268,16 +284,17 @@ function nameSymbols(tex: string, names: string[], capitals: Set<string>): strin
       if (tex[k] === "_") {
         const [sub, after] = readSub(k + 1);
         const withSub = `${key}_${normSub(sub)}`;
-        if (FORM_SPOKEN[withSub]) {
+        if (spokenFor(withSub)) {
           key = withSub;
           end = after;
         }
       }
-      if (FORM_SPOKEN[key] && (primes || end !== j)) {
+      const said = spokenFor(key);
+      if (said && (primes || end !== j)) {
         // One entry often holds a quantity and its value today (\Omega_m and \Omega_{m,0}) under one spoken name:
         // say the ", 0" of the second as "nought", or the two would sound the same.
-        const today = /,0$/.test(key) && !/\bnought\b|\btoday\b/.test(FORM_SPOKEN[key]);
-        out += mark(withCapital(base, FORM_SPOKEN[key] + (today ? " nought" : "")));
+        const today = /,0$/.test(key) && !/\bnought\b|\btoday\b/.test(said);
+        out += mark(withCapital(base, said + (today ? " nought" : "")));
         i = end;
         continue;
       }
@@ -590,13 +607,17 @@ export function texToSpeech(tex: string, options: SpeechOptions | ((command: str
   const opts: SpeechOptions = typeof options === "function" ? { unknown: options } : options;
   const unknown = opts.unknown;
   const names: string[] = [];
-  // For the engine, the letter a is said "ay" at the end (see below); the English word "a" in \text{} ("n a whole
-  // number") is kept apart until then, so it stays the article.
+  // For the engine, lone symbol letters are spelled at the end ("eigh", "aitch": see SPELLED); a one-letter word in
+  // \text{} ("n a whole number") is marked until then, so it stays a word.
   const source = opts.engine
-    ? braKets(tex).replace(/\\text\s*\{[^{}]*\}/g, (t) => t.replace(/(^|[^A-Za-z])a(?![A-Za-z])/g, `$1${TEXT_A}`))
+    ? braKets(tex).replace(/(?<![_^]\s*\{?\s*)\\text\s*\{([^{}]*)\}/g, (t, inner: string) =>
+        // A unit (\text{A}, \text{km/s}) is written out in words later (unitText), and a subscript or exponent
+        // (L_\text{f} "L final") is a label the registry names: both are left as they are.
+        unitText(inner, "") !== null ? t : t.replace(/(^|[^A-Za-z\\])([A-Za-z])(?![A-Za-z])/g, `$1${KEEP}$2`)
+      )
     : braKets(tex);
   // Ranges: 0.5–5 is "0.5 to 5"
-  const named = nameSymbols(source.replace(/(\d)\s*(?:\\text\{\s*–\s*\}|–|--)\s*(?=\d)/g, "$1 \\text{to} "), names, new Set(opts.capitals ?? []));
+  const named = nameSymbols(source.replace(/(\d)\s*(?:\\text\{\s*–\s*\}|–|--)\s*(?=\d)/g, "$1 \\text{to} "), names, new Set(opts.capitals ?? []), opts.spoken);
   // Hyphens in text (\text{e-fold}) are words, not minus signs: keep them apart until the end.
   let s = groupTex(named.replace(/\\text\{[^{}]*\}/g, (t) => t.replace(/-/g, "‐")))
     // Case-by-case formulas: "a & condition \\ b & condition" → "a when condition; or b when condition"
@@ -740,24 +761,25 @@ export function texToSpeech(tex: string, options: SpeechOptions | ((command: str
     .replace(/[,\s]+$/, "")
     .replace(/‐/g, "-")
     .trim();
-  // For the engine: a letter after a number that engines would read as a unit is spelled as it sounds.
+  // For the engine: every lone letter that engines misread is spelled as it sounds (SPELLED), the same in every
+  // place, so a symbol never changes its sound within a formula or a page. a and A are "eigh" (as in "weigh"): a bare
+  // "a" is read as the article, "ay" as "eye" and "A" mid-sentence as the article ("to A less"); H is "aitch", so
+  // "3 aitch" is not "3 hours". Checked on the phonemes of Windows' voices. Letters in words are untouched
+  // (a dot → "eigh dot", but "e-fold" and \text{} words stay).
   if (opts.engine)
     s = s
-      .replace(/(^|\s)(\d+(?:\.\d+)?) ([A-Za-z])(?=[\s,;.]|$)/g, (m, sp: string, num: string, letter: string) =>
-        LETTER_SOUNDS[letter] ? `${sp}${num} ${LETTER_SOUNDS[letter]}` : m
+      .replace(new RegExp(`(^|[^A-Za-z'${KEEP}-])([A-Za-z])(?![A-Za-z'-])`, "g"), (m, before: string, letter: string) =>
+        Object.hasOwn(SPELLED, letter) ? before + SPELLED[letter] : m
       )
-      // The letter a (or A) on its own is a symbol here, but engines read it as the article "a" ("a book"): say the
-      // letter. Words that merely contain it (scale factor, a dot → "ay dot") are untouched apart from the letter.
-      .replace(/(^|[^A-Za-z‐'])[aA](?![A-Za-z‐'])/g, "$1ay")
-      .replaceAll(TEXT_A, "a");
+      .replaceAll(KEEP, opts.keepMarks ? KEEP : "");
   return s;
 }
-/** Stand-in for the English word "a" inside \text{} while the engine text is made (texToSpeech). */
-const TEXT_A = "";
 
 /** content:check: does the engine text still read a symbol as a unit ("1 m" after "m sub 1")? */
-export function symbolReadAsUnit(tex: string, capitals: Iterable<string> = []): string | null {
-  const out = texToSpeech(tex, { capitals, engine: true });
+export function symbolReadAsUnit(tex: string, capitals: Iterable<string> = [], spoken?: Record<string, string>): string | null {
+  // A letter from \text{} (a unit the converter cannot write out, such as W/(m K)) is meant as a unit: only symbol
+  // letters count, so the marks stay on the text letters here.
+  const out = texToSpeech(tex, { capitals, engine: true, spoken, keepMarks: true });
   const m = UNIT_AFTER_NUMBER.exec(out);
   return m ? m[0].trim() : null;
 }

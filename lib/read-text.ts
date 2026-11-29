@@ -10,10 +10,11 @@ const SKIP = "[data-noread],script,style,button,iframe,svg,select,input,.js-plot
 export function speakableText(el: Element): string {
   const clone = el.cloneNode(true) as HTMLElement;
   const capitals = documentCapitals();
+  const spoken = documentSpoken();
   clone.querySelectorAll(".katex").forEach((k) => {
     const tex = k.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? "";
     // engine: spell symbol letters an engine would read as units after a number ("m sub 1 em sub 2")
-    k.replaceWith(document.createTextNode(" " + texToSpeech(tex, { capitals, engine: true }) + " "));
+    k.replaceWith(document.createTextNode(" " + texToSpeech(tex, { capitals, engine: true, spoken }) + " "));
   });
   clone.querySelectorAll(SKIP).forEach((n) => n.remove());
   return (clone.textContent ?? "")
@@ -50,6 +51,23 @@ function documentCapitals(): string[] {
   const capitals = pageCapitals([...annotations].map((a) => a.textContent ?? ""));
   capitalsCache = { path, count: annotations.length, capitals };
   return capitals;
+}
+
+/**
+ * Spoken names that differ on this page ("v_i" -> "v initial", lib/symbols.ts pageSpoken), which the lesson page puts
+ * on its read root as data-spoken. Pages without any have none, and the registry's general names apply.
+ */
+let spokenCache: { path: string; spoken: Record<string, string> } | null = null;
+function documentSpoken(): Record<string, string> {
+  const path = location.pathname;
+  if (spokenCache?.path === path) return spokenCache.spoken;
+  let spoken: Record<string, string> = {};
+  try {
+    const raw = document.querySelector<HTMLElement>("[data-read-root]")?.dataset.spoken;
+    if (raw) spoken = JSON.parse(raw);
+  } catch {}
+  spokenCache = { path, spoken };
+  return spoken;
 }
 
 /** Inside a closed <details> (a hint or a solution not opened yet), or one that is not shown at all. */
@@ -115,7 +133,14 @@ export function selectionChunks(): Chunk[] | null {
   if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
   if (sel.toString().trim().length < 2) return null;
   // Read the selected DOM (not toString(), which repeats rendered maths) so formulas are spoken properly.
-  const range = sel.getRangeAt(0);
+  // A mouse drag over a formula selects only its visible glyphs ("a×10n"), not the hidden TeX source that KaTeX
+  // keeps beside them, so widen the range to every formula it starts or ends in: those are then read from TeX.
+  const range = sel.getRangeAt(0).cloneRange();
+  const formulaAt = (node: Node) => (node.nodeType === 1 ? (node as Element) : node.parentElement)?.closest(".katex");
+  const first = formulaAt(range.startContainer);
+  const last = formulaAt(range.endContainer);
+  if (first) range.setStartBefore(first);
+  if (last) range.setEndAfter(last);
   const box = document.createElement("div");
   box.appendChild(range.cloneContents());
   box.querySelectorAll(".katex-html").forEach((h) => {
