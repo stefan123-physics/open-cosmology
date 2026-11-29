@@ -17,6 +17,8 @@ export function speakableText(el: Element): string {
     k.replaceWith(document.createTextNode(" " + texToSpeech(tex, { capitals, engine: true, spoken }) + " "));
   });
   clone.querySelectorAll(SKIP).forEach((n) => n.remove());
+  // A formula's name ends before the formula, with a pause (a selection can hold both).
+  clone.querySelectorAll(".formula-label").forEach((l) => l.append(". "));
   return (clone.textContent ?? "")
     .replace(SUPERSCRIPTS, superscriptWords) // typed powers in text: m/s², 10⁻¹⁸, 10ⁿ
     .replace(/(\d)\s*[–—]\s*(?=\d)/g, "$1 to ") // ranges in text: 3–5 Mpc is "3 to 5 Mpc"
@@ -136,7 +138,12 @@ export function selectionChunks(): Chunk[] | null {
   // A mouse drag over a formula selects only its visible glyphs ("a×10n"), not the hidden TeX source that KaTeX
   // keeps beside them, so widen the range to every formula it starts or ends in: those are then read from TeX.
   const range = sel.getRangeAt(0).cloneRange();
-  const formulaAt = (node: Node) => (node.nodeType === 1 ? (node as Element) : node.parentElement)?.closest(".katex");
+  // A selection in a formula's "In words" line (plain words, where "a" would be heard as the article) or its source
+  // line widens to the whole displayed formula, which is read from TeX; the panel itself is not read twice.
+  const formulaAt = (node: Node) => {
+    const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
+    return el?.closest(".formula-words, .formula-cite")?.closest("figure.formula") ?? el?.closest(".katex");
+  };
   const first = formulaAt(range.startContainer);
   const last = formulaAt(range.endContainer);
   if (first) range.setStartBefore(first);

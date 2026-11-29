@@ -189,11 +189,12 @@ export function spokenOnPage(spoken: string, key: string, capitals: Iterable<str
 function nameSymbols(tex: string, names: string[], capitals: Set<string>, onPage: Record<string, string> = {}): string {
   // A meaning's own spoken name on this page ("v initial") before the registry's general one ("v sub i").
   const spokenFor = (key: string): string | undefined => (Object.hasOwn(onPage, key) ? onPage[key] : FORM_SPOKEN[key]);
-  const mark = (words: string) => {
+  const mark = (words: string, unit = false) => {
     // Hyphens in names (light-years) are not minus signs.
     names.push(words.replace(/-/g, "‐"));
-    // Letters only, so the mark is one TeX command: 0 → \sayqa, 1 → \sayqb …
-    return ` \\sayq${names.length - 1}`.replace(/\d/g, (d) => "abcdefghij"[+d]) + " ";
+    // Letters only, so the mark is one TeX command: 0 → \sayqa, 1 → \sayqb … A unit is \sayu…, so grouping can tell
+    // "40 seconds" (one factor) from "3 H nought" (two).
+    return ` \\say${unit ? "u" : "q"}${names.length - 1}`.replace(/\d/g, (d) => "abcdefghij"[+d]) + " ";
   };
   const withCapital = (base: string, words: string) => capitalise(base, words, capitals);
   let out = "";
@@ -228,7 +229,7 @@ function nameSymbols(tex: string, names: string[], capitals: Set<string>, onPage
     let m = /^\\mu\s*\\text\s*\{([^{}]*)\}/.exec(rest);
     const micro = m && unitText("μ" + m[1].trim(), out);
     if (m && micro) {
-      out += mark(micro);
+      out += mark(micro, true);
       i += m[0].length;
       continue;
     }
@@ -238,7 +239,7 @@ function nameSymbols(tex: string, names: string[], capitals: Set<string>, onPage
       const next = /^(?:\s|\\[ ,;:!])*\\text\s*\{([^{}]*)\}/.exec(tex.slice(i + m[0].length));
       const product = !!next && !next[1].trim().startsWith("/") && unitText(next[1], "") !== null;
       const words = m[1] !== "mathrm" ? unitText(m[2], out, product) : null;
-      out += words ? mark(words) : m[0];
+      out += words ? mark(words, true) : m[0];
       i += m[0].length;
       continue;
     }
@@ -341,6 +342,7 @@ const MARKS: Record<string, string> = {
   grpRoot: " the square root of ",
   grpRootN: " root of ",
   grpRootEnd: " , end of root , ",
+  grpTimes: " , times ",
 };
 
 /**
@@ -419,6 +421,119 @@ export function isCompound(tex: string, fractionsCount = true): boolean {
   return false;
 }
 
+/**
+ * True when the TeX, once spoken, says "over" somewhere: a fraction (not \frac12, said "one half") or a slash, at any
+ * depth. Units in \text{} ("km/s" is "kilometres per second") do not count. Inside another fraction's numerator or
+ * denominator, or an exponent that something follows, that "over" makes the reading ambiguous without a group:
+ * \frac{\tfrac23 b t^{-1/3}}{b t^{2/3}} was "2 over 3 b t to the power minus 1 over 3 over b t to the power 2 over 3".
+ */
+function saysOver(tex: string): boolean {
+  const t = tex
+    .replace(/\\(?:text|mathrm|textrm|mbox|operatorname)\s*\{[^{}]*\}/g, " ")
+    // a subscript is a label (g_{5/2} is "g five halves"), not a division
+    .replace(/_\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|\\?[A-Za-z0-9])/g, " ")
+    .replace(/\\[dt]?frac\s*(?:\{\s*1\s*\}|1)\s*(?:\{\s*2\s*\}|2)(?!\d)/g, " ");
+  return /\\[dt]?frac(?![A-Za-z])|\//.test(t);
+}
+/** A simple number fraction in words ("two thirds", "one half", "five quarters"), or null: numerator 1–9, denominator 2–10. */
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const PARTS = ["", "", "half", "third", "quarter", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+function fractionWords(num: string, den: string): string | null {
+  const n = Number(num), d = Number(den);
+  if (!(n >= 1 && n <= 9 && d >= 2 && d <= 10)) return null;
+  const part = n === 1 ? PARTS[d] : d === 2 ? "halves" : `${PARTS[d]}s`;
+  return ` ${NUMBER_WORDS[n]} ${part} `;
+}
+/**
+ * The number of factors in a product at its top level: 3t has two, r^2 one, (a + b) one, 40\ \text{s} one (a number
+ * and its unit), d t one (a differential), \sqrt{x} one. A denominator of two or more is grouped, because "2 over 3
+ * t" is also how (2/3) t sounds: \frac{2}{3t} becomes "2 over the quantity 3 t,".
+ */
+function factorCount(tex: string): number {
+  const s = tex
+    .replace(/\\(?:text|mathrm|textrm|mbox)\s*\{[^{}]*\}/g, " ")
+    .replace(/\\sayu[a-j]+/g, " ") // a unit, already written out by nameSymbols
+    .replace(/\\[,;:! ]/g, " ");
+  let n = 0;
+  let i = 0;
+  const skipScripts = () => {
+    for (;;) {
+      while (s[i] === " ") i++;
+      if (s[i] === "'" ) { i++; continue; }
+      if (s[i] === "^" || s[i] === "_") {
+        i = readArg(s, i + 1)[1];
+        continue;
+      }
+      return;
+    }
+  };
+  while (i < s.length) {
+    const c = s[i];
+    if (c === " ") { i++; continue; }
+    // A sum or relation at the top level: not a plain product (isCompound handles those).
+    if (/[+\-=<>,]/.test(c)) return 0;
+    n++;
+    // Delimited groups are one factor: ⟨H⟩, |a|, \left( … \right), \left| … \right|.
+    const delimited = /^\\(?:left|bigl|Bigl|biggl|langle)(?![A-Za-z])|^\|/.exec(s.slice(i));
+    if (delimited) {
+      const close = delimited[0] === "|" ? /\|/g : delimited[0] === "\\langle" ? /\\rangle(?![A-Za-z])/g : /\\(?:right|bigr|Bigr|biggr)(?![A-Za-z])\s*(?:\\[A-Za-z]+|.)/g;
+      // the matching closer at the same depth of \left … \right pairs
+      let depth = 0;
+      const opener = delimited[0] === "|" ? null : delimited[0] === "\\langle" ? /\\langle(?![A-Za-z])/y : /\\(?:left|bigl|Bigl|biggl)(?![A-Za-z])/y;
+      let j = i + (delimited[0] === "|" ? 1 : delimited[0].length + (delimited[0] === "\\langle" ? 0 : 1));
+      for (; j < s.length; j++) {
+        if (opener) {
+          opener.lastIndex = j;
+          if (opener.test(s)) { depth++; continue; }
+        }
+        close.lastIndex = j;
+        const m = close.exec(s);
+        if (m && m.index === j) {
+          if (depth === 0) { j += m[0].length; break; }
+          depth--;
+        }
+      }
+      i = j;
+      skipScripts();
+      continue;
+    }
+    if (/\d/.test(c)) {
+      while (/[\d.]/.test(s[i] ?? "")) i++;
+    } else if (/[A-Za-z]/.test(c) && s[i + 1] === "(" && !isCompound(s.slice(i + 2, Math.max(i + 2, closeOf(s, i + 1) - 1)), false)) {
+      // f(x), V(3000 K): a function of something simple is one factor
+      i = closeOf(s, i + 1);
+      if (i < 0) i = s.length;
+    } else if (c === "{" || c === "(" || c === "[") {
+      const end = closeOf(s, i);
+      i = end > 0 ? end : s.length;
+    } else if (c === "\\") {
+      const m = /^\\([A-Za-z]+)/.exec(s.slice(i));
+      if (!m) { i += 2; continue; }
+      i += m[0].length;
+      // a command's arguments belong to it: \frac{a}{b}, \sqrt{x}, \vec v, \dot a
+      if (/^(?:[dt]?frac|binom)$/.test(m[1])) i = readArg(s, readArg(s, i)[1])[1];
+      else if (/^(?:sqrt|vec|hat|dot|ddot|bar|tilde|overline|mathbf|mathcal|mathbb|left|bigl|Bigl)$/.test(m[1])) i = readArg(s, i)[1];
+      else if (/^(?:partial|mathrm)$/.test(m[1])) {
+        // a differential: \partial x is one factor
+        skipScripts();
+        if (/[A-Za-z\\]/.test(s[i] ?? "")) i = readArg(s, i)[1];
+      }
+    } else if (c === "d" && /^d\s*(?:\\[A-Za-z]+|[A-Za-z])/.test(s.slice(i))) {
+      // a differential: d t, d\theta is one factor
+      i++;
+      i = readArg(s, i)[1];
+    } else i++;
+    skipScripts();
+  }
+  return n;
+}
+/** A fraction that is a derivative operator, d/dt or ∂/∂x: what follows is what it acts on, not a factor. */
+const DERIVATIVE = /^\s*(?:d|\\partial|\\mathrm\{d\})(?:\^\{?\d\}?)?\s*$/;
+/** What may follow a fraction directly and be a factor of the product ("8 pi over 3, times G rho"). */
+const FACTOR_NEXT = /^(?:\s|\\[,;:! ])*(?:[A-Za-z0-9(\[|]|\\(?:left|bigl|Bigl|sqrt|[dt]?frac|vec|hat|dot|ddot|bar|tilde|langle|alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|rho|varrho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|hbar|ell|nabla|partial|sin|cos|tan|sinh|cosh|tanh|ln|log|exp|int|sum|prod|sayq[a-j]+)(?![A-Za-z]))/;
+/** What may follow an exponent without making it ambiguous: the end, a relation, a comma, a closing bracket. */
+const EXPONENT_ENDS = /^(?:\s|\\[,;:! ]|\\right|\\bigr|\\Bigr)*(?:$|[=<>,;&)\]}]|\\(?:quad|qquad|Longrightarrow|Rightarrow|implies|approx|leq?|geq?|neq|ne|sim|propto|equiv|to|\\)(?![A-Za-z]))/;
+
 /** Function names after which a bracket is an argument: "sine of the quantity x plus h". */
 const FUNCTION_BEFORE =
   /\\(?:sin|cos|tan|sinh|cosh|tanh|ln|log|exp|arcsin|arccos|arctan|sec|csc|cot)\s*(?:\^\{[^{}]*\}|\^\w)?\s*(?:\\left|\\bigl|\\Bigl|\\big|\\Big)?\s*$/;
@@ -468,14 +583,21 @@ export function groupTex(s: string, whole = s): string {
     if (m) {
       const [num, a] = readArg(s, i + m[0].length);
       const [den, b] = readArg(s, a);
-      const n = isCompound(num, false);
-      const d = isCompound(den, false);
+      // A part that is itself read with "over" (a fraction or a fractional power inside) is a group too, and so is a
+      // denominator of several factors ("2 over the quantity 3 t,"), unless it is a derivative's (d over d t).
+      const derivative = DERIVATIVE.test(num);
+      const n = isCompound(num, false) || saysOver(num);
+      const d = isCompound(den, false) || saysOver(den) || (!derivative && factorCount(den) > 1);
       // Simple single-token fractions keep their TeX (\frac12 is read "one half" further on).
       if (!n && !d) out += /[{}]/.test(s.slice(i, b)) ? `\\${m[1]}{${groupTex(num, whole)}}{${groupTex(den, whole)}}` : s.slice(i, b);
       else
         out +=
           (n ? ` \\grpOpen ${groupTex(num, whole)} \\grpAllOver ` : ` {${groupTex(num, whole)}} \\grpOver `) +
           (d ? ` \\grpOpen ${groupTex(den, whole)} \\grpClose ` : ` {${groupTex(den, whole)}} `);
+      // A factor right after the fraction is said with "times" ("8 pi over 3, times G rho"), except after a number
+      // fraction said in words ("two thirds G rho"), a derivative operator (d over d t of …), or a unit.
+      const numberFraction = /^\s*\d\s*$/.test(num) && /^\s*\d{1,2}\s*$/.test(den);
+      if (!derivative && !numberFraction && FACTOR_NEXT.test(s.slice(b))) out += " \\grpTimes ";
       i = b;
       continue;
     }
@@ -495,7 +617,9 @@ export function groupTex(s: string, whole = s): string {
       if (s[i + 1] === "{" || s.slice(i + 1).trimStart().startsWith("{")) {
         // An exponent that holds a spoken group of its own (M^{-(1/2 + x)}) is closed too.
         const inner = groupTex(arg, whole);
-        out += isCompound(arg) || /\\grp/.test(inner) ? ` \\grpPow ${inner} \\grpPowEnd ` : `^{${inner}}`;
+        // A fractional power (t^{2/3}) closes when more follows: "t to the power 2 over 3, end of power, over b".
+        const fractionFollowed = saysOver(arg) && !EXPONENT_ENDS.test(s.slice(a));
+        out += isCompound(arg) || /\\grp/.test(inner) || fractionFollowed ? ` \\grpPow ${inner} \\grpPowEnd ` : `^{${inner}}`;
         i = a;
         continue;
       }
@@ -551,7 +675,7 @@ export function groupingLost(tex: string): number {
       if (frac) {
         const [num, a] = readArg(s, i + frac[0].length);
         const [den, b] = readArg(s, a);
-        expected += (isCompound(num, false) ? 1 : 0) + (isCompound(den, false) ? 1 : 0);
+        expected += (isCompound(num, false) || saysOver(num) ? 1 : 0) + (isCompound(den, false) || saysOver(den) ? 1 : 0);
         walk(num);
         walk(den);
         i = b - 1;
@@ -567,7 +691,7 @@ export function groupingLost(tex: string): number {
       }
       if (s[i] === "^" && /^\^\s*\{/.test(rest)) {
         const [arg, a] = readArg(s, i + 1);
-        if (isCompound(arg)) expected++;
+        if (isCompound(arg) || (saysOver(arg) && !EXPONENT_ENDS.test(s.slice(a)))) expected++;
         walk(arg);
         i = a - 1;
         continue;
@@ -598,7 +722,7 @@ export function speechGaps(tex: string): string[] {
   const gaps: string[] = [];
   const out = texToSpeech(tex, (name) => gaps.push(`\\${name}`));
   // A symbol name that was never put back (the accent rules once dropped its backslash)
-  if (/sayq/.test(out)) gaps.push("symbol name");
+  if (/say[qu]/.test(out)) gaps.push("symbol name");
   for (const ch of out.match(/[\^_|!\[\]~@#$%]/g) ?? []) gaps.push(ch);
   return [...new Set(gaps)];
 }
@@ -620,6 +744,21 @@ export function texToSpeech(tex: string, options: SpeechOptions | ((command: str
   const named = nameSymbols(source.replace(/(\d)\s*(?:\\text\{\s*–\s*\}|–|--)\s*(?=\d)/g, "$1 \\text{to} "), names, new Set(opts.capitals ?? []), opts.spoken);
   // Hyphens in text (\text{e-fold}) are words, not minus signs: keep them apart until the end.
   let s = groupTex(named.replace(/\\text\{[^{}]*\}/g, (t) => t.replace(/-/g, "‐")))
+    // Simple number fractions in words ("two thirds", "minus one third"), so "2 over 3 t" can only be 2/(3t): after
+    // groupTex, which still saw them as fractions when it decided the groups.
+    // In braces, so a root or power takes the words as one group (\sqrt\tfrac34 is "the square root of three quarters").
+    // A slash only between two lone numbers (t^{2/3}, 1/2), never after a power or a group (Q^2/2C, x^3/6).
+    .replace(/\\[dt]?frac\s*(?:\{\s*(\d)\s*\}|(\d))\s*(?:\{\s*(\d{1,2})\s*\}|(\d))(?!\d)/g, (m, a, b, c, d) => {
+      const w = fractionWords(a ?? b, c ?? d);
+      return w ? ` {${w}} ` : m;
+    })
+    .replace(/(\d)\s*\/\s*(\d{1,2})(?![\d.^_A-Za-z\\{(])/g, (m, a, b, at: number, all: string) => {
+      const before = all.slice(0, at);
+      // A grouping mark (\grpPow) may stand before it; any other letter, number, power or group may not.
+      if (!/\\grp[A-Za-z]+\s*$/.test(before) && /[\d.\\A-Za-z^_})\]]\s*$/.test(before)) return m;
+      const w = fractionWords(a, b);
+      return w ? ` {${w}} ` : m;
+    })
     // Case-by-case formulas: "a & condition \\ b & condition" → "a when condition; or b when condition"
     .replace(/\\begin\{(?:cases|dcases)\}([\s\S]*?)\\end\{(?:cases|dcases)\}/g, (_, body: string) =>
       " " + body.replace(/\\\\(\[[^\]]*\])?/g, " ; or ").replace(/&/g, " when ") + " "
@@ -739,7 +878,7 @@ export function texToSpeech(tex: string, options: SpeechOptions | ((command: str
     .replace(/\\([A-Za-z]+)/g, (_, name: string) => {
       if (name in MARKS) return MARKS[name];
       // A symbol name from the registry (nameSymbols): \sayqbc → names[12]
-      if (name.startsWith("sayq")) return ` ${names[+name.slice(4).replace(/[a-j]/g, (c) => String(c.charCodeAt(0) - 97))] ?? ""} `;
+      if (name.startsWith("sayq") || name.startsWith("sayu")) return ` ${names[+name.slice(4).replace(/[a-j]/g, (c) => String(c.charCodeAt(0) - 97))] ?? ""} `;
       const said = SPOKEN[name] ?? EXTRA[name];
       if (said === undefined) unknown?.(name);
       return ` ${said ?? ""} `;
