@@ -60,7 +60,9 @@ function isVisible(el: HTMLElement) {
  */
 export function splitSentences(text: string, max = 220): string[] {
   if (text.length <= max) return [text];
-  const sentences = text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? [text];
+  // A sentence ends only at . ! or ? followed by a space (or the end), so a decimal point
+  // ("minus 4.2 times ten cubed") stays inside its number instead of ending a piece at "4.".
+  const sentences = text.match(/[^]*?[.!?]+["')\]]*(?:\s+|$)|[^]+$/g) ?? [text];
   const out: string[] = [];
   let cur = "";
   for (const s of sentences) {
