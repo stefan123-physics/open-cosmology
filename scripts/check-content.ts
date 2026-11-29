@@ -7,11 +7,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { comparePages, HIGHSCHOOL_YEAR, loadSite, type Problem } from "../lib/content";
 import { resolveCiteKeys } from "./cite-keys";
-import { loadSymbols, meaningFor, usesSymbol } from "../lib/symbols";
+import { loadSymbols, meaningFor, pageSpoken, usesSymbol } from "../lib/symbols";
 import { buildMatcher, loadGlossary, proseOf, termMeaningFor } from "../lib/glossary";
 import { pageNotation, pageTex } from "../lib/tex-scan";
 import { groupingLost, pageCapitals, speechGaps, symbolReadAsUnit, texToSpeech } from "../lib/speech";
 import { checkAllPlots } from "../lib/plot-check";
+import { mathTextErrors, plainFormulasInBody } from "../lib/plain-maths";
 import { checkExercises } from "../lib/exercise-check";
 import { checkValues, findValues, loadRegistry } from "../lib/values";
 import { pageNumbers } from "../lib/numbers";
@@ -266,6 +267,15 @@ for (const page of site.pages) {
   }
 }
 
+// Captions, titles and labels hold formulas in maths markup, never as plain text ("computed from a = F_net / m"):
+// read-aloud would say the variable a as the article and read F_net with its underscore (lib/plain-maths.ts).
+for (const page of site.pages)
+  for (const f of plainFormulasInBody(page.body))
+    err(page.file, `<${f.component} ${f.attribute}> has a formula as plain text ("${f.snippet}"): write it as $…$ (lib/plain-maths.ts)`);
+for (const page of site.pages)
+  for (const e of mathTextErrors(page.body))
+    err(page.file, `<${e.component} ${e.attribute}> has maths KaTeX cannot typeset: $${e.tex}$ (${e.error})`);
+
 // Read-aloud and the "In words" panels say every formula in words (lib/speech.ts). Warn about any part of a formula
 // the converter cannot put into words, so it is not silently skipped.
 for (const page of site.pages) {
@@ -275,11 +285,12 @@ for (const page of site.pages) {
   // Grouping must be spoken: (A + B) + C and A + (B + C) may not sound the same (owner decision 2026-11-15).
   const texs = [...new Set(pageTex(page))];
   const capitals = pageCapitals(texs);
+  const spoken = pageSpoken(page);
   for (const tex of texs) {
     const lost = groupingLost(tex);
     if (lost) err(page.file, `read-aloud loses ${lost} bracket group(s) in: ${tex.slice(0, 90)}${tex.length > 90 ? "…" : ""} (fix lib/speech.ts, groupTex)`);
     // A symbol may never be heard as a unit: "m sub 1 m sub 2" reaches the engine as "… 1 m …", read "1 metre".
-    const unit = symbolReadAsUnit(tex, capitals);
+    const unit = symbolReadAsUnit(tex, capitals, spoken);
     if (unit) err(page.file, `read-aloud would say "${unit}" as a unit in: ${tex.slice(0, 80)}${tex.length > 80 ? "…" : ""} (lib/speech.ts)`);
   }
   // Capital and small forms of a letter used on one page must sound different ("r = R" is not "r equals r").
@@ -288,7 +299,7 @@ for (const page of site.pages) {
   for (const key of keys) {
     const sub = /^([^_]+)_(.+)$/.exec(key);
     const tex = sub ? `${sub[1]}_{${sub[2]}}` : key;
-    said.set(key, texToSpeech(tex, { capitals }));
+    said.set(key, texToSpeech(tex, { capitals, spoken }));
   }
   // Compared without case: a speech engine says "R" and "r" alike.
   for (const a of keys)

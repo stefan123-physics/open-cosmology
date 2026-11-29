@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "./MathText";
 import { useEffect, useRef, useState } from "react";
 import { PD, parallaxLayout, pdEm } from "../lib/parallax-layout";
 import { leaderEnd } from "../lib/label-layout";
@@ -8,7 +9,7 @@ import { leaderEnd } from "../lib/label-layout";
  * subtends an angle of one arcsecond. Not to scale (the real angle is far too small to see).
  * Labels are page text laid over the drawing, placed by lib/parallax-layout.ts (checked by content:check).
  */
-export function ParallaxDiagram({ caption }: { caption?: string }) {
+export function ParallaxDiagram({ caption, captionHtml }: { caption?: string; captionHtml?: string }) {
   const { W, H, sun, earth, star, orbitR } = PD;
   const stage = useRef<HTMLDivElement>(null);
   const [em, setEm] = useState(() => pdEm(W, 16));
@@ -61,7 +62,7 @@ export function ParallaxDiagram({ caption }: { caption?: string }) {
         </div>
       </div>
       <p className="pd-note">If p = 1 arcsecond, then d = 1 parsec ≈ 3.26 light-years (not to scale).</p>
-      {caption && <figcaption>{caption}</figcaption>}
+      {caption && <figcaption><MathText text={caption} html={captionHtml} /></figcaption>}
     </figure>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import katex from "katex";
+import { MathText } from "./MathText";
 import { playCurve, type Sonification } from "./plot/sonify";
 import { plotPointLabels, PLOT_MARGIN, POINT_FONT } from "../lib/plot-labels";
 
@@ -33,6 +34,8 @@ export type PlotProps = {
   xLabel?: string;
   yLabel?: string;
   caption?: string;
+  /** The caption with its maths rendered (lib/mdx.tsx); `caption` is then the spoken words, for labels. */
+  captionHtml?: string;
   height?: number;
   /** Mark points on the curve: { curve: 0, at: "t1" } or fixed { x, y }. A fixed point must lie on a curve
    *  (checked by content:check) unless it is meant to be off the curves: offCurve: true. */
@@ -54,6 +57,7 @@ export function Plot({
   xLabel,
   yLabel,
   caption,
+  captionHtml,
   height = 360,
   points = [],
   samples = 400,
@@ -366,7 +370,7 @@ export function Plot({
           ))}
         </div>
       )}
-      {caption && <figcaption id={captionId}>{caption}</figcaption>}
+      {caption && <figcaption id={captionId}><MathText text={caption} html={captionHtml} /></figcaption>}
       <div className="plot-tools">
         <button type="button" className="secondary small plot-table-toggle" aria-expanded={showTable} onClick={() => setShowTable(!showTable)}>
           {showTable ? "Hide the table of values" : "Show values as a table"}

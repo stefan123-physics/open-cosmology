@@ -20,7 +20,7 @@ import { PageProgress } from "@/components/progress/PageProgress";
 import { SetProgress } from "@/components/progress/SetProgress";
 import { PageSymbols } from "@/components/PageSymbols";
 import { SymbolPopups } from "@/components/SymbolPopups";
-import { symbolHref, symbolsOnPage } from "@/lib/symbols";
+import { pageSpoken, symbolHref, symbolsOnPage } from "@/lib/symbols";
 import { pageTerms, panelTerms } from "@/lib/glossary";
 import { TermPanel } from "@/components/terms/TermPanel";
 import { PageTerms } from "@/components/PageTerms";
@@ -108,6 +108,9 @@ What is wrong (and, if you know, what it should be):
   const symbols = symbolsOnPage(page, (id) => symbolHref(id, page.yearNumber));
   // Glossary words with a meaning here (docs/GLOSSARY-PLAN.md): marked in the prose by lib/rehype-terms.ts.
   const terms = pageTerms(site, page);
+  // Spoken names that differ on this page ("v initial"): read-aloud reads them from data-spoken (lib/read-text.ts).
+  const spokenNames = pageSpoken(page);
+  const spokenJson = Object.keys(spokenNames).length ? JSON.stringify(spokenNames) : undefined;
 
   return (
     <div className="topic-layout">
@@ -115,7 +118,7 @@ What is wrong (and, if you know, what it should be):
         <CourseNav site={site} course={course} current={page.slug} />
       </aside>
 
-      <article className="topic" data-read-root data-path={page.href} data-next-href={next?.href}>
+      <article className="topic" data-read-root data-path={page.href} data-next-href={next?.href} data-spoken={spokenJson}>
         <nav className="breadcrumbs" aria-label="Breadcrumb" data-noread>
           <Link href="/courses">Programme</Link> › <Link href={yearHref(course.year)}>{yearName(course.year)}</Link> › <Link href={course.href}>{course.ocwNumber} {course.title}</Link> ›{" "}
           <span>

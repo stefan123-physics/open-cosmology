@@ -24,6 +24,11 @@ const Meaning = z.object({
   text: z.string().min(1),
   /** The symbol's name where this meaning applies, when the entry's general name does not fit ("source speed") */
   name: z.string().optional(),
+  /**
+   * What read-aloud says for the symbol where this meaning applies, when the entry's general spoken name does not fit
+   * ("v initial" where v_i is the initial velocity; "v sub i" stays where it is the i-th component). See pageSpoken.
+   */
+  spoken: z.string().optional(),
   /** SI unit of this quantity (plain text), with the unit the lessons usually quote in brackets. Only for quantities
    *  with one clear unit; pure numbers, labels and indices have none. */
   unit: z.string().optional(),
@@ -213,6 +218,19 @@ export function meaningsInYear(s: GlossaryEntry, year: number): { meanings: Symb
   return { meanings: s.meanings.filter((m) => used.has(m)), pages };
 }
 
+/**
+ * Spoken names that differ on this page from the registry's general ones (a meaning's own `spoken`), keyed by form
+ * ("v_i" → "v initial"). Read-aloud, the "In words" panels, search and content:check all pass it to texToSpeech.
+ */
+export function pageSpoken(page: Pick<Page, "slug" | "course">): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const s of loadSymbols()) {
+    const spoken = meaningFor(s, page)?.spoken;
+    if (spoken) for (const f of s.forms ?? []) out[f] = spoken;
+  }
+  return out;
+}
+
 /** Symbols used on a page that have a meaning there, in the order of the glossary. */
 export function symbolsOnPage(page: Page, hrefOf: (id: string) => string = (id) => `/symbols#sym-${id}`): PageSymbol[] {
   const used = pageNotation(page);
@@ -231,7 +249,7 @@ export function symbolsOnPage(page: Page, hrefOf: (id: string) => string = (id) 
         compounds: s.compounds,
         kind: s.kind,
         name: m.name ?? s.name,
-        spoken: spokenOnPage(s.spoken, s.keys.find((k) => used.has(k)) ?? s.keys[0], capitals),
+        spoken: spokenOnPage(m.spoken ?? s.spoken, s.keys.find((k) => used.has(k)) ?? s.keys[0], capitals),
         sounds: s.sounds,
         meaning: m.text,
         ...(m.unit ? { unit: m.unit } : {}),

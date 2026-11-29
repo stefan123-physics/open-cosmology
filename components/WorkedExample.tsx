@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "./MathText";
 import { useEffect, useRef, useState } from "react";
 import { ReadSectionButton } from "./speech/ReadButtons";
 
@@ -8,10 +9,13 @@ import { ReadSectionButton } from "./speech/ReadButtons";
  */
 export function WorkedExample({
   title,
+  titleHtml,
   children,
   problem,
 }: {
+  /** Plain words (maths spoken), for labels; titleHtml shows the maths (lib/mdx.tsx). */
   title: string;
+  titleHtml?: string;
   problem?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -46,7 +50,7 @@ export function WorkedExample({
       <div className="we-head">
         <div>
           <span className="we-tag">Worked example</span>
-          <h3>{title}</h3>
+          <h3><MathText text={title} html={titleHtml} /></h3>
         </div>
         <ReadSectionButton scope=".worked-example" label={`Worked example: ${title}`} />
       </div>
@@ -80,10 +84,10 @@ export function WorkedExample({
   );
 }
 
-export function Step({ title, children }: { title?: string; children: React.ReactNode }) {
+export function Step({ title, titleHtml, children }: { title?: string; titleHtml?: string; children: React.ReactNode }) {
   return (
     <div className="step" data-step>
-      {title && <h4>{title}</h4>}
+      {title && <h4><MathText text={title} html={titleHtml} /></h4>}
       {children}
     </div>
   );

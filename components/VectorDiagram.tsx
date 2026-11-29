@@ -1,4 +1,5 @@
 "use client";
+import { MathText } from "./MathText";
 import katex from "katex";
 import { useEffect, useRef, useState } from "react";
 import { vectorLayout, vdEm, type VectorDiagramProps } from "../lib/vector-layout";
@@ -13,7 +14,7 @@ import { leaderEnd } from "../lib/label-layout";
  * phone. Where each label goes is computed by lib/vector-layout.ts, which content:check also runs for every
  * screen size and text size (lib/plot-check.ts).
  */
-export function VectorDiagram(props: VectorDiagramProps) {
+export function VectorDiagram(props: VectorDiagramProps & { captionHtml?: string }) {
   const width = props.width ?? 420;
   const stage = useRef<HTMLDivElement>(null);
   // Font size of the labels in drawing units: depends on how wide the drawing is on screen and on the text size.
@@ -90,7 +91,7 @@ export function VectorDiagram(props: VectorDiagramProps) {
           ))}
         </div>
       </div>
-      {props.caption && <figcaption>{props.caption}</figcaption>}
+      {props.caption && <figcaption><MathText text={props.caption} html={props.captionHtml} /></figcaption>}
     </figure>
   );
 }
