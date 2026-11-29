@@ -141,7 +141,7 @@ export function SymbolPopups({ symbols }: { symbols: PageSymbol[] }) {
       <p className="sym-pop-meaning">{sym.meaning}</p>
       {sym.unit && <p className="sym-pop-unit">Unit: {sym.unit}</p>}
       <p className="sym-pop-say">
-        Say it: <q>{sym.spoken}</q>
+        Say it: <q data-maths-words="">{sym.spoken}</q>
         {sym.sounds && <> (sounds like “{sym.sounds}”)</>}
       </p>
       <p className="sym-pop-links">

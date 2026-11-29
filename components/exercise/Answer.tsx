@@ -217,7 +217,9 @@ export function Answer(props: AnswerProps & Rendered) {
             ) : (
               <>
                 <span className="answer-preview-tag">You typed</span> <span dangerouslySetInnerHTML={{ __html: preview.html }} />
-                <span className="answer-words">In words: {preview.words}</span>
+                <span className="answer-words">
+                  In words: <span data-maths-words="">{preview.words}</span>
+                </span>
               </>
             )}
           </div>
