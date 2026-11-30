@@ -26,6 +26,7 @@ import { Shortcuts, ShortcutsButton } from "@/components/a11y/Shortcuts";
 import { ScrollReset } from "@/components/ScrollReset";
 import { FocusMode } from "@/components/a11y/FocusMode";
 import { SlimBar } from "@/components/SlimBar";
+import { BackToTop } from "@/components/BackToTop";
 import { Toaster } from "@/components/ui/Toast";
 
 // Classical typefaces, self-hosted by Next.js at build time (no requests to Google from visitors).
@@ -123,6 +124,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SiteSection />
           <FocusMode />
           <SlimBar />
+          <BackToTop />
           <Toaster />
           <Shortcuts />
           <RegisterSW />

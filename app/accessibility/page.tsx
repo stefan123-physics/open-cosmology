@@ -65,6 +65,11 @@ export default function Accessibility() {
         are typing in a field.
       </p>
       <p>
+        <strong>Back to top:</strong> once you have scrolled more than a screen and a half down, a round arrow button appears
+        in the bottom-right corner. It takes you back to the top (without the smooth scroll if you asked for less motion) and
+        moves keyboard focus to the page&apos;s title. It is hidden in focus mode and sits above the read-aloud player.
+      </p>
+      <p>
         <strong>Confirmations</strong> (importing progress, resetting flashcards, clearing your progress) open the site&apos;s own
         dialog, never a browser pop-up. Focus moves to &ldquo;Cancel&rdquo;, the safe choice, and stays in the dialog;{" "}
         <kbd>Esc</kbd> or &ldquo;Cancel&rdquo; closes it and returns you to the button you pressed. Actions that remove
